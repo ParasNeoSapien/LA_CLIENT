@@ -154,6 +154,7 @@ export default function Sender({ tokens, setTokens, onSent, loadRef, clearLoadRe
   // Auto-fetch token from DB when switching to update/end mode
   useEffect(() => {
     if (mode !== 'start' && fields.activityKey) {
+      setToken('')
       fetchActivityToken(fields.activityKey)
     }
   }, [mode])
