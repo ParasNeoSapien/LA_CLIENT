@@ -112,6 +112,7 @@ export default function Sender({ tokens, setTokens, onSent, loadRef, clearLoadRe
   const [env, setEnv] = useState('development')
   const [sending, setSending] = useState(false)
   const [response, setResponse] = useState(null)
+  const [fetchingToken, setFetchingToken] = useState(false)
 
   const [token, setToken] = useState('')
   const [teamId, setTeamId] = useLocalStorage('la_team_id', 'ZS33M46WCV')
@@ -130,6 +131,32 @@ export default function Sender({ tokens, setTokens, onSent, loadRef, clearLoadRe
   function updateField(key, val) {
     setFields(prev => ({ ...prev, [key]: val }))
   }
+
+  async function fetchActivityToken(activityKey) {
+    if (!activityKey) return
+    setFetchingToken(true)
+    const apiBase = import.meta.env.VITE_API_URL ?? 'http://localhost:8899'
+    try {
+      const r = await fetch(`${apiBase}/api/live-activity-token/${encodeURIComponent(activityKey)}`)
+      const d = await r.json()
+      if (d.found && d.push_token) {
+        setToken(d.push_token)
+        toast('Activity token loaded from DB', 'ok')
+      } else {
+        toast('No token found in DB for this activity key', 'err')
+      }
+    } catch (e) {
+      toast(`DB fetch failed: ${e.message}`, 'err')
+    }
+    setFetchingToken(false)
+  }
+
+  // Auto-fetch token from DB when switching to update/end mode
+  useEffect(() => {
+    if (mode !== 'start' && fields.activityKey) {
+      fetchActivityToken(fields.activityKey)
+    }
+  }, [mode])
 
   async function send() {
     if (sending) return
@@ -249,15 +276,27 @@ export default function Sender({ tokens, setTokens, onSent, loadRef, clearLoadRe
             <div className="section-label" style={{ margin: 0 }}>
               {mode === 'start' ? 'Device Token' : 'Activity Token'}
             </div>
-            {token && (
-              <button
-                className="btn"
-                style={{ padding: '4px 10px', fontSize: 10 }}
-                onClick={() => { navigator.clipboard.writeText(token); toast('Copied!', 'ok') }}
-              >
-                Copy
-              </button>
-            )}
+            <div style={{ display: 'flex', gap: 6 }}>
+              {mode !== 'start' && (
+                <button
+                  className="btn"
+                  style={{ padding: '4px 10px', fontSize: 10, opacity: fetchingToken ? 0.6 : 1 }}
+                  disabled={fetchingToken}
+                  onClick={() => fetchActivityToken(fields.activityKey)}
+                >
+                  {fetchingToken ? '↻' : '⟳'} Refresh
+                </button>
+              )}
+              {token && (
+                <button
+                  className="btn"
+                  style={{ padding: '4px 10px', fontSize: 10 }}
+                  onClick={() => { navigator.clipboard.writeText(token); toast('Copied!', 'ok') }}
+                >
+                  Copy
+                </button>
+              )}
+            </div>
           </div>
           <textarea
             className="input mono"
