@@ -1,6 +1,8 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { useToast } from './Toast'
 import TokenManager from './TokenManager'
+import KeyManager from './KeyManager'
+import { useLocalStorage } from '../hooks/useLocalStorage'
 
 const MODE_META = {
   start:  { icon: '▶', label: 'Start',  color: 'var(--green)', glow: 'var(--green-glow)', border: 'var(--green-border)', bg: 'var(--green-bg)' },
@@ -106,18 +108,16 @@ function Row({ children, gap = 10 }) {
 
 export default function Sender({ tokens, setTokens, onSent, loadRef, clearLoadRef }) {
   const toast = useToast()
-  const fileRef = useRef()
-
   const [mode, setMode] = useState('start')
   const [env, setEnv] = useState('development')
   const [sending, setSending] = useState(false)
   const [response, setResponse] = useState(null)
 
   const [token, setToken] = useState('')
-  const [keyId, setKeyId] = useState('82U3W6U494')
-  const [teamId, setTeamId] = useState('ZS33M46WCV')
-  const [uploadedKey, setUploadedKey] = useState(null)
-  const [keyFileName, setKeyFileName] = useState(null)
+  const [teamId, setTeamId] = useLocalStorage('la_team_id', 'ZS33M46WCV')
+  const [keys, setKeys] = useLocalStorage('la_keys', [])
+  const [activeKeyId, setActiveKeyId] = useLocalStorage('la_active_key_id', null)
+  const activeKey = keys.find(k => k.id === activeKeyId) ?? null
 
   const [fields, setFields] = useState({
     activityKey: crypto.randomUUID(),
@@ -131,21 +131,13 @@ export default function Sender({ tokens, setTokens, onSent, loadRef, clearLoadRe
     setFields(prev => ({ ...prev, [key]: val }))
   }
 
-  function handleKeyUpload(e) {
-    const file = e.target.files[0]
-    if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => { setUploadedKey(reader.result); setKeyFileName(file.name); toast('Key loaded', 'ok') }
-    reader.readAsText(file)
-  }
-
   async function send() {
     if (sending) return
     if (!token.trim()) { toast('Select or paste a token first', 'err'); return }
     setSending(true)
     const payload = buildPayload(mode, fields)
-    const body = { environment: env, token: token.trim(), payload, key_id: keyId, team_id: teamId }
-    if (uploadedKey) body.auth_key = uploadedKey
+    const body = { environment: env, token: token.trim(), payload, team_id: teamId }
+    if (activeKey) { body.key_id = activeKey.keyId; body.auth_key = activeKey.pem }
 
     const apiBase = import.meta.env.VITE_API_URL ?? 'http://localhost:8899'
     try {
@@ -181,7 +173,7 @@ export default function Sender({ tokens, setTokens, onSent, loadRef, clearLoadRe
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [token, mode, env, fields, uploadedKey, keyId, teamId, sending])
+  }, [token, mode, env, fields, activeKey, teamId, sending])
 
   useEffect(() => {
     if (!loadRef) return
@@ -237,42 +229,16 @@ export default function Sender({ tokens, setTokens, onSent, loadRef, clearLoadRe
           </Row>
         </div>
 
-        {/* ── Auth Key ──────────────────────────── */}
+        {/* ── Team ID ───────────────────────────── */}
         <div className="card" style={{ padding: 20 }}>
-          <div className="section-label">Auth Key</div>
-          <Row gap={10}>
-            <div style={{ flex: 1 }}>
-              <Field label="Key ID">
-                <input className="input" value={keyId} onChange={e => setKeyId(e.target.value)} placeholder="ABC123" />
-              </Field>
-            </div>
-            <div style={{ flex: 1 }}>
-              <Field label="Team ID">
-                <input className="input" value={teamId} onChange={e => setTeamId(e.target.value)} placeholder="XYZ456" />
-              </Field>
-            </div>
-            <div style={{ flex: 1 }}>
-              <Field label=".p8 File">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 1 }}>
-                  <button
-                    className="btn"
-                    style={{ padding: '8px 14px', fontSize: 12, whiteSpace: 'nowrap', height: 36 }}
-                    onClick={() => fileRef.current.click()}
-                  >
-                    Upload
-                  </button>
-                  <span style={{
-                    fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                    color: keyFileName ? 'var(--green)' : 'var(--text3)',
-                  }}>
-                    {keyFileName || 'server default'}
-                  </span>
-                  <input ref={fileRef} type="file" accept=".p8" onChange={handleKeyUpload} />
-                </div>
-              </Field>
-            </div>
-          </Row>
+          <div className="section-label">Team</div>
+          <Field label="Team ID">
+            <input className="input" value={teamId} onChange={e => setTeamId(e.target.value)} placeholder="XYZ456" style={{ maxWidth: 160 }} />
+          </Field>
         </div>
+
+        {/* ── Auth Keys ─────────────────────────── */}
+        <KeyManager keys={keys} setKeys={setKeys} activeKeyId={activeKeyId} onSelect={setActiveKeyId} />
 
         {/* ── Saved Tokens ─────────────────────── */}
         <TokenManager tokens={tokens} setTokens={setTokens} onSelect={setToken} />
